@@ -29,7 +29,7 @@ export default function () {
     );
 
     check(response, {
-        'status is 200': (r) => r.status === 200,
+        'status is 202': (r) => r.status === 202,
     });
 
     sleep(1);

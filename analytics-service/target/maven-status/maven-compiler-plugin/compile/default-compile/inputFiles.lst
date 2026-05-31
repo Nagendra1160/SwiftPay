@@ -1,0 +1,9 @@
+C:\Projects\SwiftPay\analytics-service\src\main\java\com\swiftpay\analytics_service\AnalyticsServiceApplication.java
+C:\Projects\SwiftPay\analytics-service\src\main\java\com\swiftpay\analytics_service\common\KafkaTopics.java
+C:\Projects\SwiftPay\analytics-service\src\main\java\com\swiftpay\analytics_service\config\JacksonConfig.java
+C:\Projects\SwiftPay\analytics-service\src\main\java\com\swiftpay\analytics_service\config\OpenApiConfig.java
+C:\Projects\SwiftPay\analytics-service\src\main\java\com\swiftpay\analytics_service\consumer\AnalyticsConsumer.java
+C:\Projects\SwiftPay\analytics-service\src\main\java\com\swiftpay\analytics_service\controller\AnalyticsController.java
+C:\Projects\SwiftPay\analytics-service\src\main\java\com\swiftpay\analytics_service\dto\PaymentResultEvent.java
+C:\Projects\SwiftPay\analytics-service\src\main\java\com\swiftpay\analytics_service\entity\AnalyticsEvent.java
+C:\Projects\SwiftPay\analytics-service\src\main\java\com\swiftpay\analytics_service\repository\AnalyticsEventRepository.java

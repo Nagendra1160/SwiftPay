@@ -1,0 +1,44 @@
+name: CI Build
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    name: Build & test ${{ matrix.module }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [ transaction-gateway, ledger-service, analytics-service ]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # Compiles the code and runs unit + Testcontainers integration tests.
+      # GitHub-hosted runners provide a Docker daemon, so Testcontainers works.
+      - name: Compile & run tests
+        working-directory: ${{ matrix.module }}
+        run: mvn -B verify
+
+      - name: Build Docker image
+        working-directory: ${{ matrix.module }}
+        run: docker build -t swiftpay/${{ matrix.module }}:${{ github.sha }} .
+
+      - name: Upload jar artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.module }}-jar
+          path: ${{ matrix.module }}/target/*.jar
+          if-no-files-found: error

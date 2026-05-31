@@ -1,0 +1,9 @@
+com\swiftpay\analytics_service\AnalyticsServiceApplication.class
+com\swiftpay\analytics_service\dto\PaymentResultEvent.class
+com\swiftpay\analytics_service\entity\AnalyticsEvent.class
+com\swiftpay\analytics_service\repository\AnalyticsEventRepository.class
+com\swiftpay\analytics_service\config\JacksonConfig.class
+com\swiftpay\analytics_service\config\OpenApiConfig.class
+com\swiftpay\analytics_service\controller\AnalyticsController.class
+com\swiftpay\analytics_service\consumer\AnalyticsConsumer.class
+com\swiftpay\analytics_service\common\KafkaTopics.class
