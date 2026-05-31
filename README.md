@@ -1,161 +1,92 @@
 # SwiftPay
 
-A high-performance fintech-style distributed payment processing system built using Java 21, Spring Boot, Kafka, PostgreSQL, Redis, Docker, K6, and Wireshark.
+An event-driven payments platform built with **Java 21, Spring Boot, Apache Kafka, PostgreSQL and Redis**.
 
-This project demonstrates:
+## Architecture
 
-Event-driven microservices architecture
-Asynchronous Kafka communication
-High-throughput transaction processing
-Redis-based idempotency handling
-PostgreSQL persistence
-Load testing (~238 TPS)
-Real packet capture validation using PCAP
-📌 Architecture
-Client / K6 Load Test
-        ↓
-Transaction Gateway Service (8080)
-        ↓
-PostgreSQL (5433)
-        ↓
-Kafka Topic (payment-initiated)
-        ↓
-Ledger Service Consumer (8081)
-        ↓
-Redis Idempotency Validation
-🛠 Technologies Used
-Technology	Purpose
-Java 21	Backend development
-Spring Boot	Microservices framework
-Spring Kafka	Event-driven messaging
-PostgreSQL	Transaction persistence
-Redis	Idempotency / duplicate prevention
-Docker Compose	Infrastructure orchestration
-Apache Kafka	Async communication
-K6	Load testing
-Wireshark	Packet capture analysis
-Maven	Build management
-📂 Project Structure
-SwiftPay/
-│
-├── transaction-gateway/
-├── ledger-service/
-├── docker-compose.yml
-├── load-test.js
-├── swiftpay-loadtest.pcapng
-└── README.md
-⚙️ Infrastructure Setup
-Start Kafka, PostgreSQL and Redis
-docker-compose up -d
-🚀 Running Services
-Run Transaction Gateway
-cd transaction-gateway
-mvn spring-boot:run
+```
+                 POST /v1/payments
+client ───────────────────────────────►  Transaction Gateway (8080)
+                                            │  - idempotency (Redis, 24h TTL)
+                                            │  - balance validation (Redis-cached)
+                                            │  - persists Payment
+                                            ▼
+                                   Kafka: payment-initiated
+                                            │
+                                            ▼
+                                       Ledger Service (8081)
+                                            │  - atomic debit/credit (PostgreSQL)
+                                            │  - records ledger transaction
+                                            ▼
+                          Kafka: payment-completed / payment-failed
+                                            │              │
+                                            ▼              ▼
+                          Gateway updates Payment status   DLT: payment-initiated.DLT
+```
 
-Runs on:
+- **Transaction Gateway (Service A)** — accepts payments, enforces idempotency and sender balance, emits `PaymentInitiated`, and consumes results to update payment status.
+- **Ledger Service (Service B)** — consumes `PaymentInitiated`, performs the atomic balance transfer, records the transaction, and emits `PaymentCompleted`/`PaymentFailed`. Exposes reporting endpoints.
+- **Analytics Service (Service C)** — consumes `PaymentCompleted` into a mock analytics table (stands in for ClickHouse) and exposes real-time volume monitoring at `:8082`.
 
-http://localhost:8080
-Run Ledger Service
-cd ledger-service
-mvn spring-boot:run
+## Running the whole ecosystem
 
-Runs on:
+Everything (infrastructure **and** both apps) is in `docker-compose.yml`:
 
-http://localhost:8081
-📡 Payment API
-Create Payment
-Endpoint
-POST /v1/payments
-URL
-http://localhost:8080/v1/payments
-Request Body
-{
-  "transactionId": "TXN1001",
-  "senderId": 1,
-  "receiverId": 2,
-  "amount": 500,
-  "currency": "INR"
-}
-Response
-{
-  "id": 1,
-  "transactionId": "TXN1001",
-  "senderId": 1,
-  "receiverId": 2,
-  "amount": 500,
-  "currency": "INR",
-  "status": "INITIATED"
-}
-🔥 Kafka Event Flow
+```bash
+docker compose up --build
+```
 
-When payment API is triggered:
+This starts PostgreSQL, Redis, Kafka (KRaft mode, no ZooKeeper), the gateway (`:8080`), the ledger (`:8081`) and the analytics service (`:8082`). The ledger seeds demo accounts `1` and `2` on startup.
 
-Payment saved into PostgreSQL
-Kafka producer publishes event
-Ledger service consumes event asynchronously
+### Try it
 
-Example Kafka Producer Log:
+```bash
+curl -i -X POST http://localhost:8080/v1/payments \
+  -H "Content-Type: application/json" \
+  -d '{"transactionId":"TXN-1","senderId":1,"receiverId":2,"amount":500,"currency":"INR"}'
+```
 
-Payment event published to Kafka:
-TXN_ID=TXN1001, AMOUNT=500, STATUS=INITIATED
+Then query the ledger:
 
-Example Kafka Consumer Log:
+```bash
+curl http://localhost:8081/v1/transactions
+curl http://localhost:8081/v1/accounts/1
+curl http://localhost:8082/v1/analytics/summary
+```
 
-Received payment event from Kafka:
-TXN_ID=TXN1001, AMOUNT=500, STATUS=INITIATED
-🧠 Redis Idempotency
+## API documentation (Swagger / OpenAPI)
 
-Redis is used to prevent duplicate transactions.
+- Gateway:   http://localhost:8080/swagger-ui.html
+- Ledger:    http://localhost:8081/swagger-ui.html
+- Analytics: http://localhost:8082/swagger-ui.html
 
-If the same transactionId is sent again:
+## Observability
 
-Duplicate transaction detected
-📈 Load Testing using K6
-Run Load Test
+- Health: `http://localhost:8080/health`, `http://localhost:8081/health` (liveness/readiness probes at `/health/liveness` and `/health/readiness`)
+- Metrics: `/metrics`, Prometheus at `/prometheus`
+- Structured (ECS JSON) logging to stdout for log aggregation.
+
+## Resilience
+
+- The ledger consumer retries transient failures (3× with 1s backoff) and routes poison/exhausted messages to the **Dead Letter Topic** `payment-initiated.DLT`.
+- Idempotency keys (24h TTL) in Redis prevent duplicate processing at the gateway; the ledger consumer is also idempotent (keyed on `transactionId`).
+
+## Build & CI
+
+Each service is an independent Maven module. GitHub Actions (`.github/workflows/build.yml`) runs a matrix over all three services that compiles the code, runs unit + Testcontainers integration tests (`mvn verify`), and builds the Docker image.
+
+```bash
+cd transaction-gateway && mvn clean verify
+cd ../ledger-service   && mvn clean verify
+cd ../analytics-service && mvn clean verify
+```
+
+Integration tests use Testcontainers (Postgres, Redis) and an embedded Kafka broker, so a running Docker daemon is required locally; GitHub-hosted runners provide one.
+
+## Performance
+
+A k6 load test (`load-test.js`) drives the gateway; a captured run is in `swiftpay-loadtest.pcapng` (~238 TPS against a 250 TPS target).
+
+```bash
 k6 run load-test.js
-📊 Load Test Results
-Metric	Result
-Virtual Users	250
-Duration	1 Minute
-Total Requests	14561
-Throughput	~238 TPS
-Avg Response Time	35ms
-Success Rate	98.68%
-📦 PCAP Packet Capture
-
-Wireshark packet capture file included:
-
-swiftpay-loadtest.pcapng
-
-The PCAP contains:
-
-HTTP API traffic
-Kafka producer/consumer packets
-PostgreSQL communication
-Redis traffic
-TCP packet flow during load testing
-
-This validates that the distributed system handled real network traffic during execution.
-
-🧪 Packet Validation Examples
-Kafka Traffic
-
-Wireshark filter:
-
-kafka
-PostgreSQL Traffic
-tcp.port == 5433
-REST API Traffic
-tcp.port == 8080
-Redis Traffic
-tcp.port == 6379
-✅ Assignment Objectives Achieved
-RESTful payment APIs
-Distributed microservices
-Kafka event-driven architecture
-PostgreSQL persistence
-Redis integration
-Dockerized infrastructure
-High TPS load testing
-Packet capture verification
-End-to-end async transaction flow
+```
